@@ -1,0 +1,14 @@
+## Interface: 16001, 50504, 50503, 50502, 50501, 50500
+## Title: BagSaver
+## Notes: Keeps your bags clean of trash
+## Author: SeTec42 (MoP Classic + WoW Forever port)
+## Version: 0.10.02a-forever25
+## OptionalDeps: AHledger, FairPrice, Baganator, Syndicator, Auctionator, Scrap, SellJunk, Vendor, Dejunk, Peddler
+## SavedVariablesPerCharacter: BagSaverConfig
+
+BagSaverCompat.lua
+BagSaverTables.lua
+BagSaverBaganator.lua
+BagSaverUI.lua
+BagSaver.lua
+BagSaverTooltip.lua

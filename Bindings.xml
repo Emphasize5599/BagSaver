@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="BAGSAVER_TRASH" category="BagSaver">
+    BagSaver.TrashLeastValuableJunk()
+  </Binding>
+</Bindings>
