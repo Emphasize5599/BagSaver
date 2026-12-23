@@ -53,7 +53,7 @@ end
 --[[ Settings are per character, but a new character starts with a copy of the
 	settings you last changed on any character, instead of the defaults. Item
 	keep lists and planned professions stay with their character. --]]
-local PERSONAL = { keepItems = true, plannedProfessions = true, seeded = true }
+local PERSONAL = { keepItems = true, plannedProfessions = true, professionsAsked = true, seenProfessions = true, seeded = true }
 function BagSaver.SeedConfig()
 	if next(BagSaverConfig) ~= nil then return false end
 	BagSaverConfig.seeded = true
@@ -70,6 +70,15 @@ function BagSaver.ShareConfig()
 		if not PERSONAL[k] and type(v) ~= "table" then copy[k] = v end
 	end
 	BagSaverShared = { config = copy, from = UnitName and UnitName("player") or nil }
+end
+
+function RegisteredEvents:PLAYER_LOGIN()
+	-- Skills arrive a little after login
+	C_Timer.After(5, function() BagSaver.CheckProfessions() end)
+end
+
+function RegisteredEvents:SKILL_LINES_CHANGED()
+	BagSaver.RefreshProfessions()
 end
 
 function RegisteredEvents:MERCHANT_SHOW()
@@ -1317,14 +1326,17 @@ end
 local RECIPE_PROFESSION = { [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering", [4] = "Blacksmithing",
 	[5] = "Cooking", [6] = "Alchemy", [7] = "First Aid", [8] = "Enchanting", [9] = "Fishing" }
 
--- Your professions: {Leatherworking = 25, Cooking = 1, ...}.
-function BagSaver.KnownProfessions()
-	local G = FairPrice and FairPrice.Gear
-	if G and G.Professions then
-		local ok, p = pcall(G.Professions)
-		if ok and p then return p end
-	end
-	local known = {}
+-- Professions with recipes, in the order the profession window lists them.
+BagSaver.CRAFTS = { "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring",
+	"Cooking", "First Aid", "Fishing" }
+-- You can only have two of these. true = has recipes, false = gathering.
+local PRIMARY = { Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true, Leatherworking = true,
+	Tailoring = true, Herbalism = false, Mining = false, Skinning = false }
+
+-- What the game says right now: your skills, whether a collapsed section of
+-- the skill window hides some, and whether it could be read at all.
+local function readSkills()
+	local known, collapsed = {}, false
 	if GetProfessions and GetProfessionInfo then
 		for _, index in pairs({ GetProfessions() }) do
 			local name, _, rank = GetProfessionInfo(index)
@@ -1333,11 +1345,81 @@ function BagSaver.KnownProfessions()
 	end
 	if GetNumSkillLines and GetSkillLineInfo then
 		for i = 1, GetNumSkillLines() do
-			local name, isHeader, _, rank = GetSkillLineInfo(i)
-			if name and not isHeader then known[name] = rank or 0 end
+			local name, isHeader, isExpanded, rank = GetSkillLineInfo(i)
+			if isHeader then
+				if not isExpanded then collapsed = true end
+			elseif name then
+				known[name] = math.max(known[name] or 0, rank or 0)
+			end
+		end
+	end
+	return known, collapsed, next(known) ~= nil
+end
+
+-- Your professions: {Leatherworking = 25, Cooking = 1, ...}. While part of the
+-- skill window is collapsed, the ones seen last time count too.
+function BagSaver.KnownProfessions()
+	local known, collapsed, readable = readSkills()
+	if collapsed or not readable then
+		for name, rank in pairs(BagSaver.GetConfigValue("seenProfessions") or {}) do
+			known[name] = known[name] or rank
 		end
 	end
 	return known
+end
+
+-- Remembers your professions, and takes a planned one off the plan once you
+-- have learned it. Returns false if the game hasn't sent your skills yet.
+function BagSaver.RefreshProfessions()
+	local _, _, readable = readSkills()
+	if not readable then return false end
+	local known, seen = BagSaver.KnownProfessions(), {}
+	for name in pairs(PRIMARY) do seen[name] = known[name] end
+	for _, name in ipairs(BagSaver.CRAFTS) do seen[name] = known[name] end
+	BagSaver.SetConfigValue("seenProfessions", seen)
+	local planned = BagSaver.GetConfigValue("plannedProfessions")
+	if type(planned) == "table" then
+		local left = {}
+		for name in pairs(planned) do
+			if not known[name] then left[name] = true end
+		end
+		BagSaver.SetPlannedProfessions(left)
+	end
+	return true
+end
+
+function BagSaver.SetPlannedProfessions(planned)
+	BagSaver.SetConfigValue("plannedProfessions", next(planned) and planned or nil)
+end
+
+-- Both main professions chosen, at least one with recipes: nothing to ask.
+-- Two gathering ones (Herbalism and Mining) may still make way for a craft.
+function BagSaver.ProfessionsSettled()
+	local count, crafts = 0, 0
+	local known = BagSaver.KnownProfessions()
+	for name, hasRecipes in pairs(PRIMARY) do
+		if known[name] then
+			count = count + 1
+			if hasRecipes then crafts = crafts + 1 end
+		end
+	end
+	return count >= 2 and crafts >= 1
+end
+
+--[[ The game tells addons which professions you have, but not which ones you
+	mean to learn, so BagSaver asks for those once per character - and not at
+	all if your professions are settled. Closing the window without clicking
+	Done asks again next login. --]]
+function BagSaver.CheckProfessions(try)
+	try = try or 1
+	local readable = BagSaver.RefreshProfessions()
+	if BagSaver.GetConfigValue("professionsAsked") then return end
+	if (not readable and try < 6) or (InCombatLockdown and InCombatLockdown()) then
+		C_Timer.After(10, function() BagSaver.CheckProfessions(try + 1) end)
+		return
+	end
+	if BagSaver.ProfessionsSettled() then return end
+	BagSaverUI.ShowProfessionWindow()
 end
 
 -- For a profession you know: a reagent its recipes use, or a recipe for it.
@@ -1738,25 +1820,7 @@ function BagSaver.SlashCmdHandler(msg, editbox)
 		print("BagSaver: never trashes green-or-better items, or stacks worth more than "
 			.. BagSaver.GetMoneyString(BagSaver.TrashMaxWorth()) .. ". /bs trashmax 50c, /bs trashmax 2s ...")
 	elseif (msg:match("^plan")) then
-		-- professions you mean to learn: their reagents and recipes are kept too
-		local want = msg:match("^plan%s+(.-)%s*$")
-		local plan = {}
-		for k in pairs(BagSaver.GetConfigValue("plannedProfessions") or {}) do plan[k] = true end
-		if want then
-			local found
-			for _, name in pairs(RECIPE_PROFESSION) do if name:lower() == want then found = name end end
-			if found then
-				plan[found] = (not plan[found]) or nil
-				BagSaver.SetConfigValue("plannedProfessions", plan)
-			else
-				print("BagSaver: no profession called \"" .. want .. "\"")
-			end
-		end
-		local names = {}
-		for k in pairs(plan) do names[#names + 1] = k end
-		table.sort(names)
-		print("BagSaver: keeping reagents and recipes for professions you plan to learn: "
-			.. (#names > 0 and table.concat(names, ", ") or "none") .. ". /bs plan alchemy adds or removes one")
+		BagSaverUI.ShowProfessionWindow()
 	elseif (msg:match("^foodtier")) then
 		local n = tonumber(msg:match("^foodtier%s+(%d+)"))
 		if n then BagSaver.SetConfigValue("outclassedLevels", n) end
@@ -1870,7 +1934,7 @@ function BagSaver.ShowHelp()
 	print(" /bs lootcheck on|off: Bags full while looting: trash the cheapest stack only for loot worth more, else leave the loot")
 	print(" /bs quest:  List items kept because a quest in your log needs them")
 	print(" /bs keep <item>: Never auto-sell this item for being \"Auction (never)\" (shift-click the item to paste its link)")
-	print(" /bs plan <profession>: Keep reagents and recipes for a profession you mean to learn later (e.g. alchemy)")
+	print(" /bs plan:   Change which professions this character will learn later (also a button under /bs config)")
 	print(" /bs tooltip: Toggle the net auction value lines in item tooltips")
 	print(" /bs atrtips: Show or hide Auctionator's own Vendor/Auction tooltip lines")
 	print(" /bs deposit [copper]: Show or set the minimum AH deposit (1 silver until your realm gets the 1 copper hotfix)")

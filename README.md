@@ -13,7 +13,8 @@ This is a port of **BagSaver by SeTec42** (MoP Classic) to **WoW Forever** (clie
 - Trash safety: never trashes greens or better, with a value cap for automatic trashing.
 
 - New characters start with a copy of the settings you last changed on any character.
-- `/bs plan alchemy` keeps reagents and recipes for a profession you mean to learn later. A paladin's Symbols are never sold or trashed.
+- Finds your professions by itself. A character who may still pick up a craft is asked once which ones it will learn later, and their reagents and recipes are kept too. Change it with the button under `/bs config`.
+- A paladin's Symbols are never sold or trashed.
 
 ## Install
 

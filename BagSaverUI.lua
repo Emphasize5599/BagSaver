@@ -43,6 +43,12 @@ function BagSaverUI.CreateConfigMenu()
 	local _, addonTitle, addonNotes = C.GetAddOnInfo('BagSaver')
 	local configPanel = CreatePanel("BagSaverConfigFrame", nil, "BagSaver", addonNotes)
 
+	local professions = CreateFrame("Button", "BagSaverProfessionsButton", configPanel, "UIPanelButtonTemplate")
+	professions:SetSize(180, 24)
+	professions:SetPoint('TOPLEFT', 16, -80)
+	professions:SetText("Planned Professions...")
+	professions:SetScript('OnClick', function() BagSaverUI.ShowProfessionWindow() end)
+
 	local autoSellConfigPanel = CreatePanel("BagSaverAutoSellConfigFrame", "BagSaver", "Auto-Sell Options",
 		"These options allow you to control BagSaver's auto-selling features")
 
@@ -218,6 +224,60 @@ function BagSaverUI.CreateCheckButton(name, parent, tooltipText, configKey)
 	button:SetScript('OnLeave', function(self) GameTooltip:Hide() end)
 
 	return button
+end
+
+-- Asks which professions this character will learn later. The ones you have
+-- are ticked and locked: the game already tells BagSaver about those.
+local professionWindow
+function BagSaverUI.ShowProfessionWindow()
+	local f = professionWindow
+	if not f then
+		f = CreateFrame("Frame", "BagSaverProfessionFrame", UIParent, "BackdropTemplate")
+		professionWindow = f
+		tinsert(UISpecialFrames, "BagSaverProfessionFrame") -- Escape closes it
+		f:SetBackdrop({bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 }})
+		f:SetSize(370, 270)
+		f:SetPoint("CENTER", 0, 80)
+		f:SetFrameStrata("DIALOG")
+		f:EnableMouse(true)
+		local title = f:CreateFontString(nil, 'ARTWORK', 'GameFontNormalLarge')
+		title:SetPoint('TOP', 0, -20)
+		title:SetText("BagSaver: professions")
+		local text = f:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightSmall')
+		text:SetPoint('TOP', 0, -44)
+		text:SetWidth(320)
+		text:SetText("Tick any this character will learn later, and BagSaver keeps their reagents and recipes. The ones you have are found automatically.")
+		f.checks = {}
+		for i, name in ipairs(BagSaver.CRAFTS) do
+			local check = CreateFrame('CheckButton', "BagSaverProfessionCheck" .. i, f, 'UICheckButtonTemplate')
+			check:SetPoint('TOPLEFT', (i - 1) % 2 == 0 and 24 or 190, -84 - math.floor((i - 1) / 2) * 26)
+			check.label = GetCheckButtonText(check)
+			if check.label then check.label:SetFontObject("GameFontHighlight") end
+			f.checks[name] = check
+		end
+		local done = CreateFrame("Button", "BagSaverProfessionDone", f, "UIPanelButtonTemplate")
+		done:SetSize(110, 24)
+		done:SetPoint('BOTTOM', 0, 20)
+		done:SetText("Done")
+		done:SetScript('OnClick', function()
+			local known, planned = BagSaver.KnownProfessions(), {}
+			for name, check in pairs(f.checks) do
+				if check:GetChecked() and not known[name] then planned[name] = true end
+			end
+			BagSaver.SetPlannedProfessions(planned)
+			BagSaver.SetConfigValue("professionsAsked", true)
+			f:Hide()
+		end)
+	end
+	local known = BagSaver.KnownProfessions()
+	local planned = BagSaver.GetConfigValue("plannedProfessions") or {}
+	for name, check in pairs(f.checks) do
+		local have = known[name] ~= nil
+		if check.label then check.label:SetText(name .. (have and " |cff808080(learned)|r" or "")) end
+		check:SetChecked(have or planned[name] == true)
+		if have then check:Disable() else check:Enable() end
+	end
+	f:Show()
 end
 
 -- One row on the Keep by Sales Pace page: the category name and a dropdown
