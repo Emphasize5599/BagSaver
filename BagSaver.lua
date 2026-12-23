@@ -43,10 +43,33 @@ function RegisteredEvents:ADDON_LOADED(event, addon, ...)
 			BagSaverConfig = {}
 		end
 		--Use metatable to implement defaults, see http://www.lua.org/pil/13.4.1.html
+		BagSaver.SeedConfig()
 		setmetatable(BagSaverConfig, {__index = DefaultConfig})
 
 		BagSaverUI.CreateConfigMenu()
 	end
+end
+
+--[[ Settings are per character, but a new character starts with a copy of the
+	settings you last changed on any character, instead of the defaults. Item
+	keep lists and planned professions stay with their character. --]]
+local PERSONAL = { keepItems = true, plannedProfessions = true, seeded = true }
+function BagSaver.SeedConfig()
+	if next(BagSaverConfig) ~= nil then return false end
+	BagSaverConfig.seeded = true
+	if type(BagSaverShared) ~= "table" or type(BagSaverShared.config) ~= "table" then return false end
+	for k, v in pairs(BagSaverShared.config) do
+		if not PERSONAL[k] then BagSaverConfig[k] = v end
+	end
+	return true
+end
+
+function BagSaver.ShareConfig()
+	local copy = {}
+	for k, v in pairs(BagSaverConfig) do
+		if not PERSONAL[k] and type(v) ~= "table" then copy[k] = v end
+	end
+	BagSaverShared = { config = copy, from = UnitName and UnitName("player") or nil }
 end
 
 function RegisteredEvents:MERCHANT_SHOW()
@@ -1320,6 +1343,13 @@ end
 -- For a profession you know: a reagent its recipes use, or a recipe for it.
 function BagSaver.UsefulForYourProfessions(item)
 	local known = BagSaver.KnownProfessions()
+	local planned = BagSaver.GetConfigValue("plannedProfessions")
+	if type(planned) == "table" and next(planned) then
+		local both = {}
+		for k, v in pairs(known) do both[k] = v end
+		for k in pairs(planned) do both[k] = both[k] or 0 end
+		known = both
+	end
 	if item.classID == 9 then
 		local prof = RECIPE_PROFESSION[item.subClassID]
 		return prof == nil or known[prof] ~= nil -- class books and unknown kinds: kept
@@ -1360,6 +1390,7 @@ function BagSaver.SellsByVerdict(item)
 	if type(keep) == "table" and keep[item.id] then return false end
 	local verdict = BagSaver.AHledgerVerdict(item.id, item.value)
 	if verdict ~= "vendor" and verdict ~= "either" then return false end
+	if BagSaverTables.IsClassReagent(item) then return false end
 	if BagSaver.UsefulForYourProfessions(item) then return false end
 	return true
 end
@@ -1706,6 +1737,26 @@ function BagSaver.SlashCmdHandler(msg, editbox)
 		end
 		print("BagSaver: never trashes green-or-better items, or stacks worth more than "
 			.. BagSaver.GetMoneyString(BagSaver.TrashMaxWorth()) .. ". /bs trashmax 50c, /bs trashmax 2s ...")
+	elseif (msg:match("^plan")) then
+		-- professions you mean to learn: their reagents and recipes are kept too
+		local want = msg:match("^plan%s+(.-)%s*$")
+		local plan = {}
+		for k in pairs(BagSaver.GetConfigValue("plannedProfessions") or {}) do plan[k] = true end
+		if want then
+			local found
+			for _, name in pairs(RECIPE_PROFESSION) do if name:lower() == want then found = name end end
+			if found then
+				plan[found] = (not plan[found]) or nil
+				BagSaver.SetConfigValue("plannedProfessions", plan)
+			else
+				print("BagSaver: no profession called \"" .. want .. "\"")
+			end
+		end
+		local names = {}
+		for k in pairs(plan) do names[#names + 1] = k end
+		table.sort(names)
+		print("BagSaver: keeping reagents and recipes for professions you plan to learn: "
+			.. (#names > 0 and table.concat(names, ", ") or "none") .. ". /bs plan alchemy adds or removes one")
 	elseif (msg:match("^foodtier")) then
 		local n = tonumber(msg:match("^foodtier%s+(%d+)"))
 		if n then BagSaver.SetConfigValue("outclassedLevels", n) end
@@ -1819,6 +1870,7 @@ function BagSaver.ShowHelp()
 	print(" /bs lootcheck on|off: Bags full while looting: trash the cheapest stack only for loot worth more, else leave the loot")
 	print(" /bs quest:  List items kept because a quest in your log needs them")
 	print(" /bs keep <item>: Never auto-sell this item for being \"Auction (never)\" (shift-click the item to paste its link)")
+	print(" /bs plan <profession>: Keep reagents and recipes for a profession you mean to learn later (e.g. alchemy)")
 	print(" /bs tooltip: Toggle the net auction value lines in item tooltips")
 	print(" /bs atrtips: Show or hide Auctionator's own Vendor/Auction tooltip lines")
 	print(" /bs deposit [copper]: Show or set the minimum AH deposit (1 silver until your realm gets the 1 copper hotfix)")
@@ -1851,11 +1903,13 @@ function BagSaver.SetConfigValue(key, value)
 	else
 		BagSaverConfig[key] = value
 	end
+	if not PERSONAL[key] then BagSaver.ShareConfig() end
 end
 
 function BagSaver.SetConfigToDefaults()
 	print("Resetting config to defaults (reload your UI to refresh the options panel)")
 	wipe(BagSaverConfig)
+	BagSaverConfig.seeded = true -- keep the defaults: don't copy another character's settings
 	setmetatable(BagSaverConfig, {__index = DefaultConfig})
 end
 

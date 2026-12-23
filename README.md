@@ -12,6 +12,9 @@ This is a port of **BagSaver by SeTec42** (MoP Classic) to **WoW Forever** (clie
 - When bags fill while looting, trades your cheapest stack for loot worth more, or leaves the loot. Makes room the same way when you click Trade.
 - Trash safety: never trashes greens or better, with a value cap for automatic trashing.
 
+- New characters start with a copy of the settings you last changed on any character.
+- `/bs plan alchemy` keeps reagents and recipes for a profession you mean to learn later. A paladin's Symbols are never sold or trashed.
+
 ## Install
 
 Copy this folder into `World of Warcraft\_forever_\Interface\AddOns\BagSaver`.

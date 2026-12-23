@@ -2,8 +2,9 @@
 ## Title: BagSaver
 ## Notes: Keeps your bags clean of trash
 ## Author: SeTec42 (MoP Classic + WoW Forever port)
-## Version: 0.10.02a-forever25
+## Version: 0.10.02a-forever26
 ## OptionalDeps: AHledger, FairPrice, Baganator, Syndicator, Auctionator, Scrap, SellJunk, Vendor, Dejunk, Peddler
+## SavedVariables: BagSaverShared
 ## SavedVariablesPerCharacter: BagSaverConfig
 
 BagSaverCompat.lua

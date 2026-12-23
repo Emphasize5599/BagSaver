@@ -366,7 +366,18 @@ end
 local ProtectedItems = {
 	[6265] = "Soul Shard",
 }
+-- Reagents a class's own spells use up (bought from a reagent vendor).
+local ClassReagents = {
+	PALADIN = { [17033] = "Symbol of Divinity", [21177] = "Symbol of Kings" },
+}
+function BagSaverTables.IsClassReagent(item)
+	local list = ClassReagents[select(2, UnitClass("player")) or ""]
+	return list ~= nil and list[item.id] ~= nil
+end
 function BagSaverTables.ItemIsProtected(item)
+	if BagSaverTables.IsClassReagent(item) then
+		return true
+	end
 	if item.classID == IC.Projectile or item.classID == IC.Quiver then
 		return true
 	end
