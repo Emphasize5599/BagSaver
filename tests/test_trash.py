@@ -238,7 +238,7 @@ check('nothing worth more than the trash limit is trashed (1 silver by default)'
   assert(BagSaver.PickTrashTarget().name=='Gray junk','at 1s')
 """)
 PROF=r"""
-  cfg={}; asked=0; timers={}
+  cfg={keepReagents=true}; asked=0; timers={}
   BagSaver.SetConfigValue=function(k,v) cfg[k]=v end
   BagSaverUI={ShowProfessionWindow=function() asked=asked+1 end}
   C_Timer.After=function(_,f) timers[#timers+1]=f end
@@ -299,6 +299,18 @@ check('the window: learned ones locked, ticks saved by Done', PROF+r"""
   assert(cfg.professionsAsked and cfg.plannedProfessions.Alchemy and not cfg.plannedProfessions.Cooking)
   assert(BagSaverProfessionFrame.hidden)
   BagSaverUI.ShowProfessionWindow(); assert(alchemy.on,'remembers')
+""")
+check('recipes are kept and reagents sold by default; each has its own setting', PROF+r"""
+  learn('Leatherworking','Skinning'); verdict='vendor'; BagSaver.AHledgerVerdict=function() return verdict,'steady' end
+  local recipe={id=1,name='Pattern: X',quality=1,classID=9,subClassID=1,value=5}
+  local hide={id=2318,name='Light Leather',quality=1,classID=7,subClassID=6,value=5}
+  assert(BagSaver.UsefulForYourProfessions(hide),'a leatherworking reagent')
+  cfg.keepRecipes=true; cfg.keepReagents=false
+  assert(BagSaver.ProfessionProtected(recipe) and not BagSaver.SellsByVerdict(recipe))
+  assert(not BagSaver.ProfessionProtected(hide) and BagSaver.SellsByVerdict(hide))
+  verdict='auction'; cfg.keepAHledgerAuction=true; assert(BagSaver.AHledgerSaysAuction(hide) and not BagSaver.SellsByVerdict(hide),'kept for the auction house')
+  verdict='vendor'; cfg.keepReagents=true; assert(BagSaver.ProfessionProtected(hide) and not BagSaver.SellsByVerdict(hide))
+  cfg.keepRecipes=false; assert(not BagSaver.ProfessionProtected(recipe) and BagSaver.SellsByVerdict(recipe))
 """)
 PET=r"""
   BagSaver.ItemIsNeededForQuest=function() return false end; BagSaver.ProfessionProtected=function() return false end

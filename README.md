@@ -9,12 +9,12 @@ This is a port of **BagSaver by SeTec42** (MoP Classic) to **WoW Forever** (clie
 - Values stacks with Auctionator and [AHledger](https://ahledger.com) prices, weighted by how likely they are to sell.
 - Uses AHledger's verdict (auction / vendor / either) and per-category sales-pace settings to decide what to sell.
 - Never sells or trashes food, potions, or anything your hunter pet eats (it follows the pet you have out, using Questie's food list). Each has its own toggle under `/bs config`.
-- Never sells or trashes other health/mana items, recipes and reagents for your professions, or items a quest in your log needs.
+- Never sells or trashes other health/mana items, recipes for your professions, or items a quest in your log needs.
 - When bags fill while looting, trades your cheapest stack for loot worth more, or leaves the loot. Makes room the same way when you click Trade.
 - Trash safety: never trashes greens or better, with a value cap for automatic trashing.
 
 - New characters start with a copy of the settings you last changed on any character.
-- Finds your professions by itself. A character who may still pick up a craft is asked once which ones it will learn later, and their reagents and recipes are kept too. Change it with the button under `/bs config`.
+- Finds your professions by itself. A character who may still pick up a craft is asked once which ones it will learn later, and their recipes are kept too. Reagents are sold like anything else unless you turn on Keep Reagents for Your Professions. Change it with the button under `/bs config`.
 - A paladin's Symbols are never sold or trashed.
 
 ## Install

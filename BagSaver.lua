@@ -1418,7 +1418,8 @@ end
 	the vendor whatever the sales pace; the pace settings below only decide
 	about "Auction it" items. Option sellVendorOrEither (on by default).
 	Not: gear (the upgrade rule decides), quest items, bags, rare or better,
-	your keep list, reagents for a profession you know (Cured Medium Hide
+	your keep list, or, with Keep Reagents on, reagents for a profession you
+	know (Cured Medium Hide
 	for leatherworking, Crisp Spider Meat for cooking...) or recipes for one. --]]
 local RECIPE_PROFESSION = { [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering", [4] = "Blacksmithing",
 	[5] = "Cooking", [6] = "Alchemy", [7] = "First Aid", [8] = "Enchanting", [9] = "Fishing" }
@@ -1542,15 +1543,21 @@ function BagSaver.UsefulForYourProfessions(item)
 	return false
 end
 
---[[ Recipes and reagents for professions you know are never sold or trashed
-	by any rule (option keepProfessionItems, on by default) - a recipe you
-	can't learn yet included. A recipe whose tooltip says you already know it
+-- The setting that covers it: keepRecipes (on by default) or keepReagents
+-- (off by default: reagents then go by the same rules as anything else).
+function BagSaver.KeepsForProfessions(item)
+	local key = item.classID == 9 and "keepRecipes" or "keepReagents"
+	return BagSaver.GetConfigValue(key) == true and BagSaver.UsefulForYourProfessions(item)
+end
+
+--[[ Recipes for professions you know, and their reagents if you turn that on,
+	are never sold or trashed by any rule - a recipe you can't learn yet
+	included. A recipe whose tooltip says you already know it
 	is fair game. Grays are never reagents, so they're not covered. --]]
 local ALREADY_KNOWN = ITEM_SPELL_KNOWN or "Already known"
 function BagSaver.ProfessionProtected(item)
-	if BagSaver.GetConfigValue("keepProfessionItems") == false then return false end
 	if not item or not item.id or (item.quality or 0) == 0 then return false end
-	if not BagSaver.UsefulForYourProfessions(item) then return false end
+	if not BagSaver.KeepsForProfessions(item) then return false end
 	if item.classID == 9 then
 		local G = FairPrice and FairPrice.Gear
 		for _, line in ipairs((G and G.TooltipLines and G.TooltipLines(item.id)) or {}) do
@@ -1570,7 +1577,7 @@ function BagSaver.SellsByVerdict(item)
 	local verdict = BagSaver.AHledgerVerdict(item.id, item.value)
 	if verdict ~= "vendor" and verdict ~= "either" then return false end
 	if BagSaverTables.IsClassReagent(item) then return false end
-	if BagSaver.UsefulForYourProfessions(item) then return false end
+	if BagSaver.KeepsForProfessions(item) then return false end
 	return true
 end
 
@@ -2104,7 +2111,8 @@ DefaultConfig = {
 	keepPotions = true,
 	keepPetFood = true,
 	outclassedLevels = 15,
-	keepProfessionItems = true,
+	keepRecipes = true,
+	keepReagents = false,
 	lootWorthCheck = true,
 	worthItException = true,
 	worthItRatio = 3,

@@ -392,7 +392,7 @@ function BagSaverTables.ItemIsProtected(item)
 	if BagSaver and BagSaver.IsKeptFoodOrPotion and BagSaver.IsKeptFoodOrPotion(item) then
 		return true
 	end
-	-- Recipes and reagents for professions you know (option keepProfessionItems)
+	-- Recipes and reagents for professions you know (options keepRecipes, keepReagents)
 	if BagSaver and BagSaver.ProfessionProtected and BagSaver.ProfessionProtected(item) then
 		return true
 	end
