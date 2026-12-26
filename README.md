@@ -8,7 +8,8 @@ This is a port of **BagSaver by SeTec42** (MoP Classic) to **WoW Forever** (clie
 
 - Values stacks with Auctionator and [AHledger](https://ahledger.com) prices, weighted by how likely they are to sell.
 - Uses AHledger's verdict (auction / vendor / either) and per-category sales-pace settings to decide what to sell.
-- Never sells or trashes health/mana items (except outclassed ones), recipes and reagents for your professions, or items a quest in your log needs.
+- Never sells or trashes food, potions, or anything your hunter pet eats (it follows the pet you have out, using Questie's food list). Each has its own toggle under `/bs config`.
+- Never sells or trashes other health/mana items, recipes and reagents for your professions, or items a quest in your log needs.
 - When bags fill while looting, trades your cheapest stack for loot worth more, or leaves the loot. Makes room the same way when you click Trade.
 - Trash safety: never trashes greens or better, with a value cap for automatic trashing.
 

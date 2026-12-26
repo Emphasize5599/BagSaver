@@ -388,6 +388,10 @@ function BagSaverTables.ItemIsProtected(item)
 	if BagSaver and BagSaver.IsHealthOrManaSource and BagSaver.IsHealthOrManaSource(item) then
 		return true
 	end
+	-- All food and potions, and what your pet eats (options keepFood, keepPotions, keepPetFood)
+	if BagSaver and BagSaver.IsKeptFoodOrPotion and BagSaver.IsKeptFoodOrPotion(item) then
+		return true
+	end
 	-- Recipes and reagents for professions you know (option keepProfessionItems)
 	if BagSaver and BagSaver.ProfessionProtected and BagSaver.ProfessionProtected(item) then
 		return true

@@ -300,6 +300,48 @@ check('the window: learned ones locked, ticks saved by Done', PROF+r"""
   assert(BagSaverProfessionFrame.hidden)
   BagSaverUI.ShowProfessionWindow(); assert(alchemy.on,'remembers')
 """)
+PET=r"""
+  BagSaver.ItemIsNeededForQuest=function() return false end; BagSaver.ProfessionProtected=function() return false end
+  cfg={autoSellGrayItems=true}; QuestieLoader=nil; FairPrice=nil; class='HUNTER'; UnitClass=function() return class,class,3 end
+  BagSaver.SetConfigValue=function(k,v) cfg[k]=v end
+  UnitLevel=function(u) return u=='pet' and petLevel or 30 end
+  petLevel=30; out=true; diet={'Meat','Raw Meat'}
+  HasPetUI=function() return out,out end
+  C_PetInfo={GetPetFoodTypes=function() return out and diet or {} end}
+  levels={[5000]=1,[769]=5,[5001]=1}; BagSaverCompat.GetItemInfo=function(id) return 'n','l',1,levels[id] or 20,1 end
+  loadQuestie=function() QuestieLoader={ImportModule=function(_,n) if n=='LibQuestieDB' then return {Support={Get=function() return
+    {itemIdsByFoodType={[1]={769,5000},[2]={787,2674},[3]={422}},foodTypesByName={Meat=1,Fish=2,Cheese=3,['Raw Meat']=7}} end}} end return {} end} end
+  function it(id,class,sub,name) return {id=id,classID=class,subClassID=sub,name=name or 'x',quality=1,value=5,count=1} end
+  function kept(i) return BagSaverTables.ItemIsProtected(i) and true or false end
+"""
+check('food and potions of any level are kept, each with its own toggle', PET+r"""
+  local bread,healing,elixir,odd,scroll=it(1,0,5),it(858,0,1),it(2457,0,2),it(9,0,0,'Odd Potion'),it(955,0,4)
+  assert(kept(bread) and kept(healing) and kept(elixir) and kept(odd) and not kept(scroll))
+  cfg.keepHealthMana=false
+  cfg.keepFood=false; assert(not kept(bread) and kept(healing))
+  cfg.keepFood=nil; cfg.keepPotions=false; assert(kept(bread) and not kept(healing) and not kept(elixir))
+  assert(not realIsJunk(bread,{[1]={}}),'the sell rule itself honours it')
+""")
+check('without Questie, pet food is simply unknown', PET+r"""
+  assert(not kept(it(769,7,0)))
+""")
+check('pet food follows the pet that is out, and is remembered while it is not', PET+r"""
+  loadQuestie(); local meat,fish=it(769,7,8),it(2674,7,8)
+  assert(kept(meat) and not kept(fish))
+  out=false; assert(kept(meat) and not kept(fish),'dismissed'); assert(cfg.petDiet.level==30)
+  out=true; diet={'Fish'}; assert(kept(fish) and not kept(meat),'new pet')
+  diet={}; assert(kept(fish),'diet not loaded yet: keeps the last one')
+  cfg.keepPetFood=false; assert(not kept(fish))
+""")
+check('pet food: too low level, unknown pet, and other classes', PET+r"""
+  loadQuestie(); petLevel=31; assert(not kept(it(5000,7,8)),'refused'); petLevel=30; assert(kept(it(5000,7,8)))
+  cfg.petDiet=nil; out=false; assert(kept(it(2674,7,8)),'no pet seen yet: keep all')
+  class='PALADIN'; assert(not kept(it(769,7,8)) and kept(it(422,0,0)),'cheese is still food')
+""")
+check('secret diet values are ignored', PET+r"""
+  loadQuestie(); issecretvalue=function(v) return v=='Meat' end
+  BagSaver.UpdatePetDiet(); assert(cfg.petDiet.types[1]==nil and cfg.petDiet.types[7]); issecretvalue=nil
+""")
 lua.globals().UISRC=open(os.path.join(HERE,'..','BagSaverUI.lua'),encoding='utf-8').read()
 for n,c in checks:
     lua.execute(c); print('PASS:',n)

@@ -53,7 +53,8 @@ end
 --[[ Settings are per character, but a new character starts with a copy of the
 	settings you last changed on any character, instead of the defaults. Item
 	keep lists and planned professions stay with their character. --]]
-local PERSONAL = { keepItems = true, plannedProfessions = true, professionsAsked = true, seenProfessions = true, seeded = true }
+local PERSONAL = { keepItems = true, plannedProfessions = true, professionsAsked = true, seenProfessions = true, seeded = true,
+	petDiet = true }
 function BagSaver.SeedConfig()
 	if next(BagSaverConfig) ~= nil then return false end
 	BagSaverConfig.seeded = true
@@ -74,7 +75,16 @@ end
 
 function RegisteredEvents:PLAYER_LOGIN()
 	-- Skills arrive a little after login
-	C_Timer.After(5, function() BagSaver.CheckProfessions() end)
+	C_Timer.After(5, function() BagSaver.CheckProfessions(); BagSaver.UpdatePetDiet() end)
+end
+
+-- Remember what your pet eats while it's out, for when it isn't.
+function RegisteredEvents:UNIT_PET(event, unit)
+	if unit == "player" then BagSaver.UpdatePetDiet() end
+end
+
+function RegisteredEvents:PET_UI_UPDATE()
+	BagSaver.UpdatePetDiet()
 end
 
 function RegisteredEvents:SKILL_LINES_CHANGED()
@@ -1293,6 +1303,93 @@ function BagSaver.IsHealthOrManaSource(item)
 	return false
 end
 
+--[[ Food, potions and pet food: never sold or trashed, whatever their level,
+	price or sales pace. Options keepFood, keepPotions and keepPetFood (all on
+	by default). With one off, those items go by the other rules again. --]]
+
+-- Questie's list of everything a pet can eat, by food type, and the names the
+-- game gives those types. nil without Questie.
+local petFoodData
+local function questiePetFood()
+	if petFoodData then return petFoodData end
+	local loader = rawget(_G, "QuestieLoader")
+	if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return nil end
+	local ok, data = pcall(function() return loader:ImportModule("LibQuestieDB").Support.Get("PetFood") end)
+	if not ok or type(data) ~= "table" or type(data.itemIdsByFoodType) ~= "table" or type(data.foodTypesByName) ~= "table" then
+		return nil
+	end
+	local types = {}
+	for foodType, ids in pairs(data.itemIdsByFoodType) do
+		for _, id in ipairs(ids) do types[id] = foodType end
+	end
+	petFoodData = { types = types, names = data.foodTypesByName }
+	return petFoodData
+end
+
+function BagSaver.IsFood(item)
+	if not item or item.classID ~= 0 then return false end
+	if item.subClassID == 5 then return true end -- food & drink
+	local data = questiePetFood()
+	if data and data.types[item.id] then return true end
+	local G = FairPrice and FairPrice.Gear
+	for _, line in ipairs((G and G.TooltipLines and item.id and G.TooltipLines(item.id)) or {}) do
+		if type(line) == "string" and line:lower():find("remain seated") then return true end
+	end
+	return false
+end
+
+-- Potions, elixirs and flasks.
+function BagSaver.IsPotion(item)
+	if not item or item.classID ~= 0 then return false end
+	local sub, name = item.subClassID, item.name or ""
+	return sub == 1 or sub == 2 or sub == 3
+		or name:find("Potion") ~= nil or name:find("Elixir") ~= nil or name:find("^Flask of") ~= nil
+end
+
+-- Asks the game what the pet that's out eats and saves it for this character,
+-- so it's still known while the pet is dismissed (mounted, or stabled).
+function BagSaver.UpdatePetDiet()
+	if select(2, UnitClass("player")) ~= "HUNTER" then return end
+	local data = questiePetFood()
+	if not data or not HasPetUI or not select(2, HasPetUI()) then return end
+	local names
+	if C_PetInfo and C_PetInfo.GetPetFoodTypes then names = C_PetInfo.GetPetFoodTypes()
+	elseif GetPetFoodTypes then names = { GetPetFoodTypes() } end
+	local diet, any = { types = {} }, false
+	for _, name in ipairs(type(names) == "table" and names or {}) do
+		local foodType = not isSecret(name) and data.names[name]
+		if foodType then diet.types[foodType] = true; any = true end
+	end
+	if not any then return end -- not loaded yet: keep what we knew
+	local level = UnitLevel("pet")
+	diet.level = not isSecret(level) and tonumber(level) or 0
+	BagSaver.SetConfigValue("petDiet", diet)
+end
+
+-- Food your pet eats, cooked or raw. A pet refuses food whose item level is 30
+-- or more below its own level. Until BagSaver has seen a hunter's pet, all pet
+-- food is kept.
+BagSaver.PET_REFUSES_BELOW = 30
+function BagSaver.IsPetFood(item)
+	if not item or not item.id or select(2, UnitClass("player")) ~= "HUNTER" then return false end
+	local data = questiePetFood()
+	local foodType = data and data.types[item.id]
+	if not foodType then return false end
+	BagSaver.UpdatePetDiet()
+	local diet = BagSaver.GetConfigValue("petDiet")
+	if type(diet) ~= "table" or type(diet.types) ~= "table" then return true end
+	if not diet.types[foodType] then return false end
+	local get = C.GetItemInfo or GetItemInfo
+	local itemLevel = get and select(4, get(item.id))
+	return not itemLevel or itemLevel + BagSaver.PET_REFUSES_BELOW > (diet.level or 0)
+end
+
+function BagSaver.IsKeptFoodOrPotion(item)
+	return (BagSaver.GetConfigValue("keepFood") ~= false and BagSaver.IsFood(item))
+		or (BagSaver.GetConfigValue("keepPotions") ~= false and BagSaver.IsPotion(item))
+		or (BagSaver.GetConfigValue("keepPetFood") ~= false and BagSaver.IsPetFood(item))
+end
+
 --[[ Gray items are junk whatever AHledger says. No recipe in the game uses a
 	gray item as a reagent (all 1,453 gray items checked against every recipe's
 	reagents, 740 items), so a gray item's only use is the vendor. AHledger
@@ -1828,6 +1925,9 @@ function BagSaver.SlashCmdHandler(msg, editbox)
 		print(gap == 0 and "BagSaver: all food, drink and potions are kept (/bs foodtier 15 to let outclassed ones go)"
 			or ("BagSaver: food, drink and potions needing level " .. math.max(0, (UnitLevel("player") or 0) - gap)
 				.. " or lower are outclassed and sold like anything else; newer ones and bandages are kept. /bs foodtier <levels> (0 = keep all)"))
+		if BagSaver.GetConfigValue("keepFood") ~= false or BagSaver.GetConfigValue("keepPotions") ~= false then
+			print("BagSaver: this only matters with Keep Food and Drink or Keep Potions turned off in /bs config; while on, they keep every level.")
+		end
 	elseif (msg:match("^worthit")) then
 		local arg = msg:match("^worthit%s+(.+)$") or ""
 		local function money(a)
@@ -1929,7 +2029,7 @@ function BagSaver.ShowHelp()
 	print(" /bs junk:   Show which Baganator junk source BagSaver is using")
 	print(" /bs trash:  Trash your least valuable junk now (a keybind for this is under Key Bindings > BagSaver)")
 	print(" /bs next:   Show what would be trashed next (nothing is deleted)")
-	print(" /bs foodtier <levels>: Food/drink/potions this many levels below you are outclassed and can be sold (default 15, 0 = keep all)")
+	print(" /bs foodtier <levels>: Food/drink/potions this many levels below you are outclassed and can be sold, if Keep Food or Keep Potions is off (default 15, 0 = keep all)")
 	print(" /bs worthit: Keep slow sellers worth far more on the AH than at a vendor (on|off|ratio N|min <money>|chance N)")
 	print(" /bs lootcheck on|off: Bags full while looting: trash the cheapest stack only for loot worth more, else leave the loot")
 	print(" /bs quest:  List items kept because a quest in your log needs them")
@@ -2000,6 +2100,9 @@ DefaultConfig = {
 	keepAHledgerAuction = true,
 	grayIgnoresAHledger = true,
 	keepHealthMana = true,
+	keepFood = true,
+	keepPotions = true,
+	keepPetFood = true,
 	outclassedLevels = 15,
 	keepProfessionItems = true,
 	lootWorthCheck = true,
